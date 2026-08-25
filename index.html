@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miniature Stop-Motion Creator</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #121212;
+      color: white;
+      padding: 20px;
+      margin: 0;
+    }
+    
+    .controls {
+      background: #1e1e1e;
+      padding: 15px 25px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      display: flex;
+      gap: 15px;
+      align-items: center;
+      border: 1px solid #333;
+    }
+
+    input[type="file"] {
+      font-size: 14px;
+    }
+
+    input[type="number"] {
+      width: 50px;
+      padding: 5px;
+      border-radius: 4px;
+      border: 1px solid #555;
+      background: #333;
+      color: white;
+    }
+
+    /* This container holds the canvas and the blur overlays */
+    #video-container {
+      position: relative;
+      max-width: 100%;
+      overflow: hidden;
+      border-radius: 8px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    }
+
+    /* Crank up the saturation and contrast for that "toy" look */
+    canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      filter: saturate(250%) contrast(125%); 
+    }
+
+    /* Tilt-shift blur effect using CSS backdrop-filter */
+    .tilt-shift {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 30%;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+
+    /* Fade the blur smoothly into the center */
+    .blur-top {
+      top: 0;
+      -webkit-mask-image: linear-gradient(to bottom, black 20%, transparent 100%);
+      mask-image: linear-gradient(to bottom, black 20%, transparent 100%);
+    }
+
+    .blur-bottom {
+      bottom: 0;
+      -webkit-mask-image: linear-gradient(to top, black 20%, transparent 100%);
+      mask-image: linear-gradient(to top, black 20%, transparent 100%);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Mini Maker</h1>
+  
+  <div class="controls">
+    <input type="file" id="upload" accept="video/*">
+    <label>FPS: <input type="number" id="fps" value="8" min="1" max="30"></label>
+  </div>
+
+  <div id="video-container" style="display: none;">
+    <video id="source-video" loop muted playsinline style="display: none;"></video>
+    <canvas id="output-canvas"></canvas>
+    
+    <!-- These divs create the blurred top and bottom edges -->
+    <div class="tilt-shift blur-top"></div>
+    <div class="tilt-shift blur-bottom"></div>
+  </div>
+
+  <script>
+    const upload = document.getElementById('upload');
+    const video = document.getElementById('source-video');
+    const canvas = document.getElementById('output-canvas');
+    const ctx = canvas.getContext('2d');
+    const fpsInput = document.getElementById('fps');
+    const container = document.getElementById('video-container');
+    
+    let animationInterval;
+
+    // Handle video upload
+    upload.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      
+      const url = URL.createObjectURL(file);
+      video.src = url;
+      video.play();
+    });
+
+    // When the video loads, match the canvas size and start drawing
+    video.addEventListener('loadeddata', () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      container.style.display = 'block';
+      startProcessing();
+    });
+
+    // Update framerate if user changes the input
+    fpsInput.addEventListener('change', startProcessing);
+
+    function startProcessing() {
+      if (animationInterval) clearInterval(animationInterval);
+      
+      // Calculate how often to draw a frame based on desired FPS
+      const fps = parseInt(fpsInput.value) || 8;
+      const intervalTime = 1000 / fps;
+
+      // Draw frames to the canvas at the lowered framerate
+      animationInterval = setInterval(() => {
+        if (!video.paused && !video.ended) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        }
+      }, intervalTime);
+    }
+  </script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Miniature Stop-Motion Creator</title>
+  <title>Realistic Miniature Creator</title>
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
@@ -11,93 +11,121 @@
       flex-direction: column;
       align-items: center;
       background: #121212;
-      color: white;
+      color: #e0e0e0;
       padding: 20px;
       margin: 0;
     }
     
     .controls {
       background: #1e1e1e;
-      padding: 15px 25px;
-      border-radius: 8px;
+      padding: 20px;
+      border-radius: 12px;
       margin-bottom: 20px;
       display: flex;
-      gap: 15px;
+      flex-wrap: wrap;
+      gap: 20px;
       align-items: center;
       border: 1px solid #333;
+      max-width: 800px;
+      justify-content: center;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13px;
+    }
+
+    input[type="range"] {
+      width: 120px;
+      cursor: pointer;
     }
 
     input[type="file"] {
       font-size: 14px;
-    }
-
-    input[type="number"] {
-      width: 50px;
-      padding: 5px;
-      border-radius: 4px;
-      border: 1px solid #555;
+      padding: 8px;
       background: #333;
+      border-radius: 6px;
       color: white;
     }
 
-    /* This container holds the canvas and the blur overlays */
-    #video-container {
+    /* Wrap the canvas tightly so overlays match perfectly */
+    #video-wrapper {
       position: relative;
-      max-width: 100%;
-      overflow: hidden;
+      display: inline-flex; 
       border-radius: 8px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+      overflow: hidden;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.9);
     }
 
-    /* Crank up the saturation and contrast for that "toy" look */
     canvas {
       display: block;
       max-width: 100%;
       height: auto;
-      filter: saturate(250%) contrast(125%); 
+      /* Aggressive color boost for the 'plastic toy' look */
+      filter: saturate(250%) contrast(140%) brightness(110%);
     }
 
-    /* Tilt-shift blur effect using CSS backdrop-filter */
+    /* The tilt-shift blur overlays */
     .tilt-shift {
       position: absolute;
       left: 0;
       right: 0;
-      height: 30%;
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       pointer-events: none;
     }
 
-    /* Fade the blur smoothly into the center */
+    /* Gradients to fade the blur smoothly into the center focus line */
     .blur-top {
       top: 0;
-      -webkit-mask-image: linear-gradient(to bottom, black 20%, transparent 100%);
-      mask-image: linear-gradient(to bottom, black 20%, transparent 100%);
+      height: 40%; /* Very narrow depth of field */
+      -webkit-mask-image: linear-gradient(to bottom, black 50%, transparent 100%);
+      mask-image: linear-gradient(to bottom, black 50%, transparent 100%);
     }
 
     .blur-bottom {
       bottom: 0;
-      -webkit-mask-image: linear-gradient(to top, black 20%, transparent 100%);
-      mask-image: linear-gradient(to top, black 20%, transparent 100%);
+      height: 40%;
+      -webkit-mask-image: linear-gradient(to top, black 50%, transparent 100%);
+      mask-image: linear-gradient(to top, black 50%, transparent 100%);
     }
   </style>
 </head>
 <body>
 
-  <h1>Mini Maker</h1>
+  <h1>True Miniature Effect</h1>
   
   <div class="controls">
     <input type="file" id="upload" accept="video/*">
-    <label>FPS: <input type="number" id="fps" value="8" min="1" max="30"></label>
+    
+    <div class="control-group">
+      <label for="speed">Time-lapse Speed: <span id="speed-val">5x</span></label>
+      <input type="range" id="speed" min="1" max="10" step="0.5" value="5">
+    </div>
+
+    <div class="control-group">
+      <label for="fps">Stop-Motion FPS: <span id="fps-val">8</span></label>
+      <input type="range" id="fps" min="4" max="24" value="8">
+    </div>
+    
+    <div class="control-group">
+      <label for="blur">Blur Amount: <span id="blur-val">40%</span></label>
+      <input type="range" id="blur" min="10" max="48" value="40">
+    </div>
   </div>
 
-  <div id="video-container" style="display: none;">
+  <div id="video-wrapper" style="display: none;">
+    <!-- The hidden source video plays rapidly in the background -->
     <video id="source-video" loop muted playsinline style="display: none;"></video>
+    
+    <!-- The canvas paints the frames to create the choppy effect -->
     <canvas id="output-canvas"></canvas>
     
-    <!-- These divs create the blurred top and bottom edges -->
-    <div class="tilt-shift blur-top"></div>
-    <div class="tilt-shift blur-bottom"></div>
+    <!-- CSS overlays create the tilt-shift lens blur -->
+    <div class="tilt-shift blur-top" id="b-top"></div>
+    <div class="tilt-shift blur-bottom" id="b-bottom"></div>
   </div>
 
   <script>
@@ -105,40 +133,61 @@
     const video = document.getElementById('source-video');
     const canvas = document.getElementById('output-canvas');
     const ctx = canvas.getContext('2d');
+    const wrapper = document.getElementById('video-wrapper');
+    
+    // Sliders & Labels
+    const speedInput = document.getElementById('speed');
     const fpsInput = document.getElementById('fps');
-    const container = document.getElementById('video-container');
+    const blurInput = document.getElementById('blur');
+    const bTop = document.getElementById('b-top');
+    const bBottom = document.getElementById('b-bottom');
     
     let animationInterval;
 
-    // Handle video upload
+    // Handle File Upload
     upload.addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      
       const url = URL.createObjectURL(file);
       video.src = url;
+      video.playbackRate = parseFloat(speedInput.value); 
       video.play();
     });
 
-    // When the video loads, match the canvas size and start drawing
+    // Start painting when video is ready
     video.addEventListener('loadeddata', () => {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
-      container.style.display = 'block';
+      wrapper.style.display = 'inline-flex';
       startProcessing();
     });
 
-    // Update framerate if user changes the input
-    fpsInput.addEventListener('change', startProcessing);
+    // Dynamic UI Updates
+    speedInput.addEventListener('input', (e) => {
+      const val = e.target.value;
+      document.getElementById('speed-val').innerText = val + 'x';
+      video.playbackRate = parseFloat(val); // This handles the time-lapse speed
+    });
 
+    fpsInput.addEventListener('input', (e) => {
+      document.getElementById('fps-val').innerText = e.target.value;
+      startProcessing(); // Restart the drawing loop with new FPS
+    });
+
+    blurInput.addEventListener('input', (e) => {
+      const val = e.target.value + '%';
+      document.getElementById('blur-val').innerText = val;
+      bTop.style.height = val;
+      bBottom.style.height = val;
+    });
+
+    // The core loop: draws the fast video at a slow framerate
     function startProcessing() {
       if (animationInterval) clearInterval(animationInterval);
       
-      // Calculate how often to draw a frame based on desired FPS
-      const fps = parseInt(fpsInput.value) || 8;
+      const fps = parseInt(fpsInput.value);
       const intervalTime = 1000 / fps;
 
-      // Draw frames to the canvas at the lowered framerate
       animationInterval = setInterval(() => {
         if (!video.paused && !video.ended) {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
